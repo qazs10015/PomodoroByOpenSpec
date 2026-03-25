@@ -8,21 +8,26 @@ interface UseTimerReturn {
   remainingSeconds: number;
   status: TimerStatus;
   durationMinutes: number;
-  setDurationMinutes: (minutes: number) => boolean; // returns false if invalid
+  durationSeconds: number;
+  setDuration: (minutes: number, seconds: number) => boolean; // returns false if invalid
   start: () => void;
   pause: () => void;
   resume: () => void;
   reset: () => void;
 }
 
+const DEFAULT_MINUTES = 25;
+const DEFAULT_SECONDS = 0;
+
 export function useTimer(onFinish?: () => void): UseTimerReturn {
-  const [durationMinutes, setDurationMinutesState] = useState(25);
-  const [remainingSeconds, setRemainingSeconds] = useState(25 * 60);
+  const [durationMinutes, setDurationMinutesState] = useState(DEFAULT_MINUTES);
+  const [durationSeconds, setDurationSecondsState] = useState(DEFAULT_SECONDS);
+  const [remainingSeconds, setRemainingSeconds] = useState(DEFAULT_MINUTES * 60);
   const [status, setStatus] = useState<TimerStatus>("idle");
 
   // Refs for accurate timestamp-based countdown
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const endTimeRef = useRef<number | null>(null); // absolute timestamp when timer ends
+  const endTimeRef = useRef<number | null>(null);
   const onFinishRef = useRef(onFinish);
 
   useEffect(() => {
@@ -58,7 +63,6 @@ export function useTimer(onFinish?: () => void): UseTimerReturn {
     if (status !== "running") return;
     clearTimer();
     setStatus("paused");
-    // remainingSeconds is already accurate from last tick
   }, [status, clearTimer]);
 
   const resume = useCallback(() => {
@@ -71,15 +75,21 @@ export function useTimer(onFinish?: () => void): UseTimerReturn {
   const reset = useCallback(() => {
     clearTimer();
     endTimeRef.current = null;
-    setRemainingSeconds(durationMinutes * 60);
+    setRemainingSeconds(durationMinutes * 60 + durationSeconds);
     setStatus("idle");
-  }, [clearTimer, durationMinutes]);
+  }, [clearTimer, durationMinutes, durationSeconds]);
 
-  const setDurationMinutes = useCallback(
-    (minutes: number): boolean => {
-      if (!Number.isInteger(minutes) || minutes < 1 || minutes > 99) return false;
+  const setDuration = useCallback(
+    (minutes: number, seconds: number): boolean => {
+      if (
+        !Number.isInteger(minutes) || minutes < 0 || minutes > 99 ||
+        !Number.isInteger(seconds) || seconds < 0 || seconds > 59
+      ) return false;
+      const total = minutes * 60 + seconds;
+      if (total < 1) return false;
       setDurationMinutesState(minutes);
-      setRemainingSeconds(minutes * 60);
+      setDurationSecondsState(seconds);
+      setRemainingSeconds(total);
       return true;
     },
     []
@@ -94,7 +104,8 @@ export function useTimer(onFinish?: () => void): UseTimerReturn {
     remainingSeconds,
     status,
     durationMinutes,
-    setDurationMinutes,
+    durationSeconds,
+    setDuration,
     start,
     pause,
     resume,

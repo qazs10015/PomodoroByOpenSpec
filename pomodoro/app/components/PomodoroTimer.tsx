@@ -5,15 +5,14 @@ import { useTimer } from "../hooks/useTimer";
 import { useNotification } from "../hooks/useNotification";
 
 function formatTime(seconds: number): string {
-  const m = Math.floor(seconds / 60)
-    .toString()
-    .padStart(2, "0");
+  const m = Math.floor(seconds / 60).toString().padStart(2, "0");
   const s = (seconds % 60).toString().padStart(2, "0");
   return `${m}:${s}`;
 }
 
 export default function PomodoroTimer() {
-  const [inputValue, setInputValue] = useState("25");
+  const [minInput, setMinInput] = useState("25");
+  const [secInput, setSecInput] = useState("0");
   const [inputError, setInputError] = useState("");
   const [hasStartedOnce, setHasStartedOnce] = useState(false);
   const titleFlashRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -47,21 +46,20 @@ export default function PomodoroTimer() {
     }
   }, [permission, sendNotification, startTitleFlash]);
 
-  const { remainingSeconds, status, durationMinutes, setDurationMinutes, start, pause, resume, reset } =
+  const { remainingSeconds, status, durationMinutes, durationSeconds, setDuration, start, pause, resume, reset } =
     useTimer(handleFinish);
 
-  // Sync input with duration when idle
+  // Sync inputs with duration when idle
   useEffect(() => {
     if (status === "idle") {
-      setInputValue(durationMinutes.toString());
+      setMinInput(durationMinutes.toString());
+      setSecInput(durationSeconds.toString());
     }
-  }, [durationMinutes, status]);
+  }, [durationMinutes, durationSeconds, status]);
 
   // Stop title flash when timer is reset
   useEffect(() => {
-    if (status === "idle") {
-      stopTitleFlash();
-    }
+    if (status === "idle") stopTitleFlash();
   }, [status, stopTitleFlash]);
 
   // Cleanup on unmount
@@ -77,26 +75,37 @@ export default function PomodoroTimer() {
     start();
   };
 
-  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setInputValue(e.target.value);
-    setInputError("");
-  };
+  const applyDuration = (minutes: string, seconds: string) => {
+    const m = Number.parseInt(minutes, 10);
+    const s = Number.parseInt(seconds, 10);
 
-  const handleInputBlur = () => {
-    const minutes = parseInt(inputValue, 10);
-    const ok = setDurationMinutes(minutes);
+    if (Number.isNaN(m) || Number.isNaN(s) || m < 0 || m > 99 || s < 0 || s > 59) {
+      setInputError("分鐘 0–99，秒數 0–59");
+      setMinInput(durationMinutes.toString());
+      setSecInput(durationSeconds.toString());
+      return;
+    }
+    if (m * 60 + s < 1) {
+      setInputError("總時間至少需 1 秒");
+      setMinInput(durationMinutes.toString());
+      setSecInput(durationSeconds.toString());
+      return;
+    }
+    const ok = setDuration(m, s);
     if (!ok) {
-      setInputError("請輸入 1 到 99 之間的整數");
-      setInputValue(durationMinutes.toString());
+      setInputError("分鐘 0–99，秒數 0–59");
+      setMinInput(durationMinutes.toString());
+      setSecInput(durationSeconds.toString());
     } else {
       setInputError("");
     }
   };
 
-  const handleInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter") {
-      (e.target as HTMLInputElement).blur();
-    }
+  const handleMinBlur = () => applyDuration(minInput, secInput);
+  const handleSecBlur = () => applyDuration(minInput, secInput);
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter") (e.target as HTMLInputElement).blur();
   };
 
   const isRunning = status === "running";
@@ -134,22 +143,44 @@ export default function PomodoroTimer() {
           </p>
         )}
 
-        {/* Duration input — only when idle */}
-        <div className="flex flex-col items-center gap-1">
-          <label className="text-sm text-white/60">設定時間（分鐘）</label>
-          <input
-            type="number"
-            min={1}
-            max={99}
-            value={inputValue}
-            disabled={!isIdle}
-            onChange={handleInputChange}
-            onBlur={handleInputBlur}
-            onKeyDown={handleInputKeyDown}
-            className="w-24 text-center bg-white/10 border border-white/20 rounded-lg px-3 py-2 text-white text-lg
-              disabled:opacity-40 disabled:cursor-not-allowed
-              focus:outline-none focus:border-[#e94560]"
-          />
+        {/* Duration inputs — only when idle */}
+        <div className="flex flex-col items-center gap-2">
+          <label className="text-sm text-white/60">設定時間</label>
+          <div className="flex items-center gap-2">
+            <div className="flex flex-col items-center gap-1">
+              <input
+                type="number"
+                min={0}
+                max={99}
+                value={minInput}
+                disabled={!isIdle}
+                onChange={(e) => { setMinInput(e.target.value); setInputError(""); }}
+                onBlur={handleMinBlur}
+                onKeyDown={handleKeyDown}
+                className="w-16 text-center bg-white/10 border border-white/20 rounded-lg px-2 py-2 text-white text-lg
+                  disabled:opacity-40 disabled:cursor-not-allowed
+                  focus:outline-none focus:border-[#e94560]"
+              />
+              <span className="text-xs text-white/40">分</span>
+            </div>
+            <span className="text-2xl font-bold text-white/40 mb-4">:</span>
+            <div className="flex flex-col items-center gap-1">
+              <input
+                type="number"
+                min={0}
+                max={59}
+                value={secInput}
+                disabled={!isIdle}
+                onChange={(e) => { setSecInput(e.target.value); setInputError(""); }}
+                onBlur={handleSecBlur}
+                onKeyDown={handleKeyDown}
+                className="w-16 text-center bg-white/10 border border-white/20 rounded-lg px-2 py-2 text-white text-lg
+                  disabled:opacity-40 disabled:cursor-not-allowed
+                  focus:outline-none focus:border-[#e94560]"
+              />
+              <span className="text-xs text-white/40">秒</span>
+            </div>
+          </div>
           {inputError && (
             <p className="text-[#e94560] text-xs">{inputError}</p>
           )}
